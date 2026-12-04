@@ -1,5 +1,5 @@
-use std::path::Path;
 use anyhow::{Context, Result};
+use std::path::Path;
 
 pub struct FileInfo {
     pub name: String,
@@ -20,12 +20,10 @@ pub fn check_file(path: &str) -> Result<FileInfo> {
     }
 
     // Check whether the file can be opened for reading
-    let _file = std::fs::File::open(file_path)
-        .context("Could not open file for reading")?;
+    let _file = std::fs::File::open(file_path).context("Could not open file for reading")?;
 
     // Get file metadata
-    let metadata = std::fs::metadata(file_path)
-        .context("Could not read file metadata")?;
+    let metadata = std::fs::metadata(file_path).context("Could not read file metadata")?;
 
     // Get file name
     let name = file_path

@@ -10,7 +10,6 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use crate::{
     ALPN,
     protocol::{Message, read_message, send_message},
-    sender::send_file,
 };
 
 /*
@@ -70,10 +69,10 @@ async fn handle_transfer(mut send: SendStream, mut recv: RecvStream) -> anyhow::
         delete_file(&file_name).await?;
 
         anyhow::bail!(
-        "File size mismatch: expected {} bytes, received {} bytes",
-        file_size,
-        received
-    );
+            "File size mismatch: expected {} bytes, received {} bytes",
+            file_size,
+            received
+        );
     }
 
     let reply = format!("saved {} bytes", received);
@@ -91,13 +90,15 @@ fn validate_file_name(file_name: &str) -> anyhow::Result<()> {
         || file_name == ".."
         || file_name.contains('/')
         || file_name.contains('\\')
+        || file_name
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') || c.is_control())
     {
         anyhow::bail!("Invalid file name: {}", file_name);
     }
 
     Ok(())
 }
-
 async fn read_offer(recv: &mut RecvStream) -> anyhow::Result<(String, u64)> {
     let offer = match read_message(recv).await {
         Ok(offer) => offer,
@@ -160,10 +161,7 @@ async fn save_file(file_name: &str, recv: &mut RecvStream) -> anyhow::Result<u64
     Ok(received)
 }
 
-async fn copy_to_file<R>(
-    recv: &mut R,
-    final_path: &Path,
-) -> anyhow::Result<u64>
+async fn copy_to_file<R>(recv: &mut R, final_path: &Path) -> anyhow::Result<u64>
 where
     R: tokio::io::AsyncRead + Unpin,
 {
@@ -237,6 +235,19 @@ mod tests {
         assert!(validate_file_name("..").is_err());
     }
 
+    #[test]
+    fn test_validate_file_name_rejects_invalid_characters() {
+        assert!(validate_file_name("foto?.png").is_err());
+        assert!(validate_file_name("bericht*.pdf").is_err());
+        assert!(validate_file_name("datei:name.txt").is_err());
+    }
+
+    #[test]
+    fn test_validate_file_name_rejects_control_characters() {
+        assert!(validate_file_name("foto\n.png").is_err());
+        assert!(validate_file_name("bericht\t.pdf").is_err());
+    }
+
     struct FailingReader {
         sent_data: bool,
     }
@@ -252,9 +263,7 @@ mod tests {
                 self.sent_data = true;
                 std::task::Poll::Ready(Ok(()))
             } else {
-                std::task::Poll::Ready(Err(std::io::Error::other(
-                    "simulated transfer failure",
-                )))
+                std::task::Poll::Ready(Err(std::io::Error::other("simulated transfer failure")))
             }
         }
     }
@@ -266,9 +275,7 @@ mod tests {
 
         // Create a test file
         tokio::fs::create_dir_all(TEST_DIR).await.unwrap();
-        tokio::fs::write(&file_path, "test content")
-            .await
-            .unwrap();
+        tokio::fs::write(&file_path, "test content").await.unwrap();
 
         // Delete the test file
         delete_file(file_name).await.unwrap();
@@ -299,9 +306,7 @@ mod tests {
         assert!(result.is_err());
 
         // Check that the original content is still there
-        let content = tokio::fs::read_to_string(&file_path)
-            .await
-            .unwrap();
+        let content = tokio::fs::read_to_string(&file_path).await.unwrap();
 
         assert_eq!(content, "original content");
 
