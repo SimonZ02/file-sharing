@@ -3,7 +3,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Message {
-    Offer { file_name: String, size: u64 },
+    Offer {
+        file_name: String,
+        size: u64,
+        hash: String,
+    },
     Answer { accepted: bool },
 }
 

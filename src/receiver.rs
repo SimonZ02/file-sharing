@@ -49,7 +49,7 @@ impl ProtocolHandler for FileHandler {
 }
 
 async fn handle_transfer(mut send: SendStream, mut recv: RecvStream) -> anyhow::Result<()> {
-    let (file_name, file_size) = read_offer(&mut recv).await?;
+    let (file_name, file_size, file_hash) = read_offer(&mut recv).await?;
 
     let accepted = ask_user(&file_name, file_size).await;
 
@@ -64,6 +64,8 @@ async fn handle_transfer(mut send: SendStream, mut recv: RecvStream) -> anyhow::
     }
 
     let received = save_file(&file_name, &mut recv).await?;
+    let received_path = Path::new(TEST_DIR).join(&file_name);
+    let received_hash = crate::file_utils::calculate_file_hash(&received_path)?;
 
     if received != file_size {
         delete_file(&file_name).await?;
@@ -73,6 +75,11 @@ async fn handle_transfer(mut send: SendStream, mut recv: RecvStream) -> anyhow::
             file_size,
             received
         );
+    }
+
+    if received_hash != file_hash {
+        let _ = delete_file(&file_name).await;
+        anyhow::bail!("File hash does not match! The received file may be corrupted.");
     }
 
     let reply = format!("saved {} bytes", received);
@@ -99,7 +106,7 @@ fn validate_file_name(file_name: &str) -> anyhow::Result<()> {
 
     Ok(())
 }
-async fn read_offer(recv: &mut RecvStream) -> anyhow::Result<(String, u64)> {
+async fn read_offer(recv: &mut RecvStream) -> anyhow::Result<(String, u64, String)> {
     let offer = match read_message(recv).await {
         Ok(offer) => offer,
         Err(e) => {
@@ -108,8 +115,8 @@ async fn read_offer(recv: &mut RecvStream) -> anyhow::Result<(String, u64)> {
     };
     println!("{:?}", offer);
 
-    let (file_name_raw, file_size) = match offer {
-        Message::Offer { file_name, size } => (file_name, size),
+    let (file_name_raw, file_size, file_hash) = match offer {
+        Message::Offer { file_name, size, hash } => (file_name, size, hash),
         _ => {
             anyhow::bail!("offer not correct");
         }
@@ -120,7 +127,7 @@ async fn read_offer(recv: &mut RecvStream) -> anyhow::Result<(String, u64)> {
 
     let file_name = file_name_raw;
 
-    Ok((file_name, file_size))
+    Ok((file_name, file_size, file_hash))
 }
 
 async fn ask_user(file_name: &str, file_size: u64) -> bool {

@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use std::io::Read;
 use std::path::Path;
 
 pub struct FileInfo {
@@ -36,6 +37,28 @@ pub fn check_file(path: &str) -> Result<FileInfo> {
         name,
         size: metadata.len(),
     })
+}
+
+pub fn calculate_file_hash(path: impl AsRef<Path>) -> Result<String> {
+    let mut file = std::fs::File::open(path.as_ref())
+        .context("Could not open file for hashing")?;
+
+    let mut hasher = blake3::Hasher::new();
+    let mut buffer = [0u8; 64 * 1024];
+
+    loop {
+        let bytes_read = file
+            .read(&mut buffer)
+            .context("Could not read file for hashing")?;
+
+        if bytes_read == 0 {
+            break;
+        }
+
+        hasher.update(&buffer[..bytes_read]);
+    }
+
+    Ok(hasher.finalize().to_hex().to_string())
 }
 
 #[cfg(test)]
@@ -86,5 +109,36 @@ mod tests {
 
         // Remove the test file
         std::fs::remove_file(test_path).unwrap();
+    }
+
+    #[test]
+    fn test_calculate_file_hash() {
+        let test_path = "test_hash_file.txt";
+
+        std::fs::write(test_path, "Hello, Rust!").unwrap();
+
+        let hash1 = calculate_file_hash(test_path).unwrap();
+        let hash2 = calculate_file_hash(test_path).unwrap();
+
+        assert_eq!(hash1, hash2);
+
+        std::fs::remove_file(test_path).unwrap();
+    }
+
+    #[test]
+    fn test_different_files_have_different_hashes() {
+        let file1 = "test_hash_file1.txt";
+        let file2 = "test_hash_file2.txt";
+
+        std::fs::write(file1, "Hello, Rust!").unwrap();
+        std::fs::write(file2, "Hello, World!").unwrap();
+
+        let hash1 = calculate_file_hash(file1).unwrap();
+        let hash2 = calculate_file_hash(file2).unwrap();
+
+        assert_ne!(hash1, hash2);
+
+        std::fs::remove_file(file1).unwrap();
+        std::fs::remove_file(file2).unwrap();
     }
 }

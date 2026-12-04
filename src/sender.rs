@@ -2,7 +2,7 @@ use iroh::{Endpoint, EndpointId};
 
 use crate::{
     ALPN,
-    file_utils::check_file,
+    file_utils::{calculate_file_hash, check_file},
     protocol::{Message, read_message, send_message},
 };
 
@@ -12,7 +12,9 @@ Sender: has the file.
 */
 
 pub async fn send_file(endpoint: Endpoint, id: String, path: String) -> anyhow::Result<()> {
+    let file_hash = calculate_file_hash(&path)?;
     let file_info = check_file(&path)?;
+
     let peer_id: EndpointId = id.parse()?;
     println!("connecting ...");
 
@@ -28,6 +30,7 @@ pub async fn send_file(endpoint: Endpoint, id: String, path: String) -> anyhow::
     let offer = Message::Offer {
         file_name: file_name,
         size: file_size,
+        hash: file_hash,
     };
 
     println!("{:?}", offer);

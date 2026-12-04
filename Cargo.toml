@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.104"
+blake3 = "1"
 iroh = "1.4.1"
 iroh-mdns-address-lookup = "0.5"
 n0-future = "0.3"

@@ -648,6 +648,7 @@ name = "file-sharing"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blake3",
  "iroh",
  "iroh-mdns-address-lookup",
  "n0-future",
