@@ -11,11 +11,10 @@ Sender: has the file.
 - searches for peers who are open to receive files.
 */
 
-pub async fn send_file(endpoint: Endpoint, id: String, path: String) -> anyhow::Result<()> {
+pub async fn send_file(endpoint: Endpoint, peer_id: EndpointId, path: String) -> anyhow::Result<()> {
     let file_hash = calculate_file_hash(&path)?;
     let file_info = check_file(&path)?;
 
-    let peer_id: EndpointId = id.parse()?;
     println!("connecting ...");
 
     let connection = endpoint.connect(peer_id, ALPN).await?;
