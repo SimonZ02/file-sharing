@@ -75,7 +75,14 @@ async fn main() -> anyhow::Result<()> {
         ["scan"] => scan(&mdns, &peers).await,
         [target, path] => {
             let peer_id = peers.resolve(target)?; // "laptop" or a raw id
-            sender::send_file(endpoint, peer_id, path.to_string()).await?
+        
+            tokio::select! {
+                result = sender::send_file(endpoint.clone(), peer_id, path.to_string()) => result?,
+                _ = tokio::signal::ctrl_c() => {
+                println!("transfer cancelled");
+                endpoint.close().await;
+                }
+            }
         }
         _ => println!("{USAGE}"),
     }

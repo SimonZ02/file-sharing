@@ -23,7 +23,7 @@ pub async fn listen(endpoint: Endpoint) -> anyhow::Result<()> {
     println!("my id: {}", endpoint.id());
 
     let router = Router::builder(endpoint).accept(ALPN, FileHandler).spawn();
-    println!("waiting for senders... (ctrl c to stop)");
+    println!("waiting for sender");
 
     tokio::signal::ctrl_c().await?;
     router.shutdown().await?;
@@ -121,7 +121,7 @@ async fn read_offer(recv: &mut RecvStream) -> anyhow::Result<(String, u64, Strin
             anyhow::bail!("offer not correct");
         }
     };
-    println!("this is the file_name: {}", file_name_raw);
+    // println!("this is the file_name: {}", file_name_raw);
 
     validate_file_name(&file_name_raw)?;
 
@@ -130,12 +130,14 @@ async fn read_offer(recv: &mut RecvStream) -> anyhow::Result<(String, u64, Strin
     Ok((file_name, file_size, file_hash))
 }
 
+#[allow(unused_variables)]
 async fn ask_user(file_name: &str, file_size: u64) -> bool {
-    println!(
+    /* println!(
         "received an offer: file_name = {} and size = {}",
         file_name, file_size
-    );
-    println!("Do you want to receive this file [y/n]?");
+    ); */
+
+    println!("Do you want to receive this file [y/N]?");
 
     let mut stdin = BufReader::new(tokio::io::stdin()).lines();
 
@@ -149,7 +151,7 @@ async fn ask_user(file_name: &str, file_size: u64) -> bool {
     };
 
     let accepted = match answer.trim().to_lowercase().as_str() {
-        "yes" | "y" | "ye" | "ys" => true,
+        "yes" | "y" => true,
         _ => false,
     };
 
@@ -168,6 +170,20 @@ async fn save_file(file_name: &str, recv: &mut RecvStream) -> anyhow::Result<u64
     Ok(received)
 }
 
+struct PartialFile {
+    path: std::path::PathBuf,
+    keep: bool,
+}
+
+impl Drop for PartialFile {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+
 async fn copy_to_file<R>(recv: &mut R, final_path: &Path) -> anyhow::Result<u64>
 where
     R: tokio::io::AsyncRead + Unpin,
@@ -178,6 +194,11 @@ where
         .open(final_path)
         .await?;
 
+    let mut partial = PartialFile {
+        path: final_path.to_path_buf(),
+        keep: false,
+        };
+
     let received = match tokio::io::copy(recv, &mut file).await {
         Ok(received) => received,
         Err(e) => {
@@ -186,6 +207,8 @@ where
             anyhow::bail!("File transfer failed: {}", e);
         }
     };
+
+    partial.keep = true;
 
     Ok(received)
 }
@@ -280,14 +303,11 @@ mod tests {
         let file_name = "test_delete_file.txt";
         let file_path = Path::new(TEST_DIR).join(file_name);
 
-        // Create a test file
         tokio::fs::create_dir_all(TEST_DIR).await.unwrap();
         tokio::fs::write(&file_path, "test content").await.unwrap();
 
-        // Delete the test file
         delete_file(file_name).await.unwrap();
 
-        // Check that the file no longer exists
         assert!(!file_path.exists());
     }
 
@@ -296,28 +316,23 @@ mod tests {
         let file_name = "test_existing_file.txt";
         let file_path = Path::new(TEST_DIR).join(file_name);
 
-        // Create a file with existing content
         tokio::fs::create_dir_all(TEST_DIR).await.unwrap();
         tokio::fs::write(&file_path, "original content")
             .await
             .unwrap();
 
-        // Try to create the same file again
         let result = tokio::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&file_path)
             .await;
 
-        // Check that creating the file failed
         assert!(result.is_err());
 
-        // Check that the original content is still there
         let content = tokio::fs::read_to_string(&file_path).await.unwrap();
 
         assert_eq!(content, "original content");
 
-        // Clean up
         tokio::fs::remove_file(&file_path).await.unwrap();
     }
 
@@ -328,19 +343,14 @@ mod tests {
 
         tokio::fs::create_dir_all(TEST_DIR).await.unwrap();
 
-        // Remove an old test file if it exists
         let _ = tokio::fs::remove_file(&file_path).await;
 
-        // Create a reader that fails during transfer
         let mut reader = FailingReader { sent_data: false };
 
-        // Try to copy the data
         let result = copy_to_file(&mut reader, &file_path).await;
 
-        // Check that the transfer failed
         assert!(result.is_err());
 
-        // Check that the incomplete file was deleted
         assert!(!file_path.exists());
     }
 }
