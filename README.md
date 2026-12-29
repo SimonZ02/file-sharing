@@ -23,4 +23,5 @@ To test the scan functionnality on the same device, Create a new directory
 `mkdir -p ~/device2 && cd ~/device2`
 
 From there scan using the manifest-path to your Cargo.toml:
-`cargo run -- scan --manifest-path ~/pathto/Cargo.toml`
+`cargo run --manifest-path ~/pathto/Cargo.toml -- scan `
+
